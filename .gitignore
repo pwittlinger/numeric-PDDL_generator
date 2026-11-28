@@ -12,3 +12,4 @@ GiacomoENHSP/
 .DS_Store
 
 *.class
+bin/*

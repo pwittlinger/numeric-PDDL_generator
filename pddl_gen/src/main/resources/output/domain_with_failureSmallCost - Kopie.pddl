@@ -94,16 +94,19 @@
   ;; SUBSTITUTION
   ;; ----------------------------------------------------------------------------------------------------
   (:action change_value
-    :parameters (?a - activity ?pn - parameter_name ?vn - value_name)
+    :parameters (?a - activity ?pn - parameter_name ?vn - value_name ?t1 ?t2 - trace_state)
     :precondition (and 
-      (exists (?t1 ?t2 - trace_state) 
-      (and
         (trace ?t1 ?a ?t2)
         (cur_t_state ?t1)
         (has_parameter ?a ?pn ?t1 ?t2)
         (not (changed ?t1 ?pn))
-      )
-      )
+        (not (= (trace_parameter ?a ?pn ?t1 ?t2) (variable_value ?vn))) 
+        (or
+        (< (trace_parameter ?a ?pn ?t1 ?t2) (variable_value ?vn))
+        (> (trace_parameter ?a ?pn ?t1 ?t2) (variable_value ?vn))
+        )
+    
+      
     
       (has_substitution_value ?vn ?a ?pn)
      
@@ -113,15 +116,45 @@
       (not (failure))
       (not (complete_sync ?a))
       ;(not (after_change))
-      
 
-      
       (exists (?s1 ?s2 - automaton_state) 
         (and
           (cur_s_state ?s1)
           
           (automaton ?s1 ?a ?s2)
           (has_constraint ?a ?pn ?s1 ?s2)
+
+          
+          ; Assume that arc should get validated to move into a goal state
+          (imply
+          (goal_state ?s2)
+          (or
+            (> (variable_value ?vn) (majority_constraint ?a ?pn ?s1 ?s2))
+            (< (variable_value ?vn) (minority_constraint ?a ?pn ?s1 ?s2))
+
+            (= (variable_value ?vn) (equality_constraint ?a ?pn ?s1 ?s2))
+            (> (variable_value ?vn) (inequality_constraint ?a ?pn ?s1 ?s2))
+            (< (variable_value ?vn) (inequality_constraint ?a ?pn ?s1 ?s2))
+
+        )
+          
+          )
+
+          ; Invalidate 
+          (imply (goal_state ?s1)
+
+                    (or
+            (< (variable_value ?vn) (majority_constraint ?a ?pn ?s1 ?s2))
+            (> (variable_value ?vn) (minority_constraint ?a ?pn ?s1 ?s2))
+
+            (= (variable_value ?vn) (inequality_constraint ?a ?pn ?s1 ?s2))
+            (> (variable_value ?vn) (equality_constraint ?a ?pn ?s1 ?s2))
+            (< (variable_value ?vn) (equality_constraint ?a ?pn ?s1 ?s2))
+
+        )
+          )
+          
+          
           
         )
       )
@@ -132,15 +165,9 @@
     :effect (and 
       (increase (total_cost) (change_cost ?a))
       (after_change)
-      (forall (?t1 ?t2 - trace_state) 
-      (when (and
-        (trace ?t1 ?a ?t2)
-        (cur_t_state ?t1)
-        (has_parameter ?a ?pn ?t1 ?t2)
-      ) (and
       (changed ?t1 ?pn)
       (assign (trace_parameter ?a ?pn ?t1 ?t2) (variable_value ?vn))
-      )))
+
       
   ))
 
@@ -223,7 +250,7 @@
       ;(not (after_sync))
       ;(not (failure))
       (not (after_add_check))
-      ;(not (after_change))
+      (not (after_change))
       (exists (?s2 - automaton_state) 
       (and
     
@@ -260,7 +287,7 @@
       ;(not (after_sync))
       (after_add)
       (not (after_add_check))
-      ;(not (after_change))
+      (not (after_change))
       
     )
     :effect (and 
@@ -529,6 +556,7 @@
   (:action skip-unused
       :parameters (?t1 - trace_state ?a - activity ?t2 - trace_state)
       :precondition (and 
+      (not (after_change))
 
       (cur_t_state ?t1) 
       (trace ?t1 ?a ?t2)
