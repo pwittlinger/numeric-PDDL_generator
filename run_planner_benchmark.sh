@@ -3,7 +3,7 @@ set -e # Exit on error
 trap "echo 'Terminating...'; kill 0; exit 1" SIGINT
 
 # gen_path=multi-perspective_aligner # if you want to test Axel Mezini's implementation. URL: https://github.com/axelmezini/multi-perspective_aligner
-num_of_traces=100
+num_of_traces=10
 gen_path=pddl_gen
 
 
@@ -20,7 +20,7 @@ for folder in pddl_gen/src/main/resources/output/pddl/*/; do
 
 
       #(wsl -e time -v java -Xmx8g -jar "${gen_path}/src/main/resources/output/enhsp3.jar" -o ${gen_path}/src/main/resources/output/domain_with_failureSmall.pddl -f ${gen_path}/src/main/resources/output/pddl/${folder}/problem${val}.pddl -planner opt-blind) 2>&1 | tee -a $results_file
-	  (wsl -e time -v java -Xmx8g -jar "${gen_path}/src/main/resources/output/enhsp3.jar" -o ${gen_path}/src/main/resources/output/domain_with_failureSmall.pddl -f ${folder}/problem${val}.pddl -planner opt-blind) 2>&1 | tee -a $results_file
+	  (wsl -e time -v java -Xmx8g -jar "${gen_path}/src/main/resources/enhsp.jar" -o domain_with_failureSmallCostDel_optimized_v2.pddl -f ${folder}/problem${val}.pddl -planner opt-blind) 2>&1 | tee -a $results_file
 
       # timeout 45 bash -c "/usr/bin/time -v ./ff -o ${gen_path}/src/main/resources/output/pddl/domain.pddl -f ${gen_path}/src/main/resources/output/pddl/problem${val}.pddl -s 3+H" 2>&1 | tee -a $results_file
 

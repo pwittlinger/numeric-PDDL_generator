@@ -212,7 +212,6 @@
       (and
       (cur_s_state ?s1)
       (automaton ?s1 ?a ?s2)
-      (failure_state ?s2)
 
       )
     )
