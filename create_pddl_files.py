@@ -154,10 +154,11 @@ if __name__ == "__main__":
 
                 pddl_files = os.listdir(output_path)
 
-                pddl_files = [pf for pf in pddl_files if pf[-4:] == "pddl" and "problem" in pf]
+                # Keep the categorical lookup table with the problems it encodes (needed to decode results).
+                pddl_files = [pf for pf in pddl_files if (pf[-4:] == "pddl" and "problem" in pf) or pf == "categorical_mapping.tsv"]
 
                 [os.rename(os.path.join(output_path, pf), os.path.join(new_folder_path, pf)) for pf in pddl_files]
-                
+
             
             #print(decl_loc, pn_loc, log_loc, var_sub_loc)
             

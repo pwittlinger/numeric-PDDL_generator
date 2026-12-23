@@ -5,6 +5,7 @@ import java.io.FileNotFoundException;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +30,7 @@ import model.MixedModel;
 public class IOManager {
   
   private static IOManager ioManager;
+  private static final Pattern SUBSTITUTION_LINE = Pattern.compile("^(.+?)\\s+(\\S+)\\s+(\\S+)$");
   private String projectPrefix = "";
   private String resourcesFolder;
   private String inputFolder;
@@ -83,7 +85,7 @@ public class IOManager {
   private HashMap<String, ArrayList<String[]>> readFile(File declareFile) {
     HashMap<String, ArrayList<String[]>> lines = initializeSortingMap();
     Pattern[] declarePatterns = getCompiledPatterns();
-    try (Scanner scanner = new Scanner(declareFile)) {
+    try (Scanner scanner = new Scanner(declareFile, StandardCharsets.UTF_8)) {
       while (scanner.hasNextLine()) {
         String line = scanner.nextLine();
         addToMap(line, lines, declarePatterns);
@@ -99,7 +101,7 @@ public class IOManager {
     HashMap<String, Integer> map = new HashMap<>();
     File variablesFile = new File(this.inputFolder + fileName);
 
-    try (Scanner scanner = new Scanner(variablesFile)) {
+    try (Scanner scanner = new Scanner(variablesFile, StandardCharsets.UTF_8)) {
       while (scanner.hasNextLine()) {
 
         String line = scanner.nextLine();
@@ -122,21 +124,23 @@ public class IOManager {
     HashSet<VariableSubstitution> set = new HashSet<>();
 
     File assignmentFile = new File(this.inputFolder + fileName);
-    try (Scanner scanner = new Scanner(assignmentFile)) {
+    try (Scanner scanner = new Scanner(assignmentFile, StandardCharsets.UTF_8)) {
       while (scanner.hasNextLine()) {
 
-        String line = scanner.nextLine();
+        String line = scanner.nextLine().strip();
         if (line.isEmpty()) continue;
 
-        String[] read = line.split(" ");
-        if (read.length != 3) {
-          throw new Error("Parsing error!");
+        // <value> <activity> <attribute>. Activity and attribute names contain no spaces, but a categorical
+        // value may ("very high"), so the value is everything before the last two tokens.
+        Matcher m = SUBSTITUTION_LINE.matcher(line);
+        if (!m.matches()) {
+          throw new Error("Parsing error in " + fileName + ": '" + line + "'. Expected <value> <activity> <attribute>.");
         }
 
         VariableSubstitution va = new VariableSubstitution();
-        va.variableName = read[0];
-        va.activityName = read[1];
-        va.categoryName = read[2];
+        va.variableName = m.group(1);
+        va.activityName = m.group(2);
+        va.categoryName = m.group(3);
 
         set.add(va);
       }
@@ -162,15 +166,18 @@ public class IOManager {
     
     Pattern intPattern = Pattern.compile("^\\s*([a-zA-Z]+[a-zA-Z\\d]*(,\\s+[a-zA-Z]+[a-zA-Z\\d]*)*)\\s*:\\s+integer\\s+between\\s+(-?\\d+)\\s+and\\s+(-?\\d+)\\s*$");
     Pattern floatPattern = Pattern.compile("^\\s*([a-zA-Z]+[a-zA-Z\\d]*(,\\s+[a-zA-Z]+[a-zA-Z\\d]*)*)\\s*:\\s+float\\s+between\\s+(-?\\d+\\.?\\d*)\\s+and\\s+(-?\\d+\\.?\\d*)\\s*$");
-    Pattern enumPattern = Pattern.compile("^\\s*([a-zA-Z]+[a-zA-Z\\d]*(,\\s+[a-zA-Z]+[a-zA-Z\\d]*)*)\\s*:\\s+([a-zA-Z]+[a-zA-Z\\d]*(,\\s+[a-zA-Z]+[a-zA-Z\\d]*)*)\\s*$");
-    
-    Pattern unaryPattern = Pattern.compile("^([A-Za-z\\d]+)\\[([a-zA-Z]+[a-zA-Z\\d]*)]\\s+\\|\\s*([Aa-z\\d!=(),.<> -]*)\\|\\s*$");
-    //Pattern binaryPattern = Pattern.compile("^([A-Za-z\\d -]+)\\[([a-zA-Z]+[a-zA-Z\\d]*),\\s*([a-zA-Z]+[a-zA-Z\\d]*)]\\s+\\|\\s*([Aa-zA-Z\\d!=(),.<> -]*)\\|\\s*([Ta-zA-Z\\d!=(),.<> -]*)\\|\\s*$");
-    Pattern binaryPattern = Pattern.compile("^([A-Za-z\\d -]+)\\[([a-zA-Z]+[a-zA-Z\\d]*),\\s*([a-zA-Z]+[a-zA-Z\\d]*)]\\s+\\|\\s*([Aa-zA-Z\\d!=(),.<> -]*)\\|\\s*([Ta-zA-Z\\d!=(),.<> -]*)\\|\\s*$");
-    
+    // Categorical values may be any text except ',' and '|'. Lines starting with "integer between" or
+    // "float between" are numeric declarations, never value lists.
+    Pattern enumPattern = Pattern.compile("^\\s*([a-zA-Z]+[a-zA-Z\\d]*(,\\s+[a-zA-Z]+[a-zA-Z\\d]*)*)\\s*:\\s+(?!(?:integer|float)\\s+between\\s)([^,|]+(,[^,|]+)*)$");
+
+    // The condition fields after "]" are optional: the last group captures them (from the first '|') or is null.
+    // splitConditionFields separates them; each condition is checked by the condition patterns below.
+    Pattern unaryPattern = Pattern.compile("^([A-Za-z\\d]+)\\[([a-zA-Z]+[a-zA-Z\\d]*)]\\s*(\\|.*)?$");
+    Pattern binaryPattern = Pattern.compile("^([A-Za-z\\d -]+)\\[([a-zA-Z]+[a-zA-Z\\d]*),\\s*([a-zA-Z]+[a-zA-Z\\d]*)]\\s*(\\|.*)?$");
+
     Pattern numericConditionPattern = Pattern.compile("^\\s*[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+(>=|<=|>|<|=|!=)\\s+-?\\d+.?\\d*\\s*$");
-    Pattern enumConditionPattern = Pattern.compile("^\\s*[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+(is not|is)\\s+[a-zA-Z]+[a-zA-Z\\d]*\\s*$*");
-    Pattern listConditionPattern = Pattern.compile("^\\s*[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+(not in|in)\\s+[a-zA-Z]+[a-zA-Z\\d]*(,\\s+[a-zA-Z]+[a-zA-Z\\d]*)*\\s*$");
+    Pattern enumConditionPattern = Pattern.compile("^\\s*[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+is\\s+\\S.*$");
+    Pattern listConditionPattern = Pattern.compile("^\\s*[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+(not in|in)\\s+[^,]*\\S[^,]*(,[^,]*\\S[^,]*)*$");
     
     /*Pattern numericConditionPattern = Pattern.compile("^\\s{0,1}[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+(>=|<=|>|<|=|!=)\\s+-?\\d+.?\\d*\\s{0,1}$");
     Pattern enumConditionPattern = Pattern.compile("^\\s{0,1}[atAT].[a-zA-Z]+[a-zA-Z\\d]*\\s+(is not|is)\\s+[a-zA-Z]+[a-zA-Z\\d]*\\s{0,1}$*");
@@ -204,23 +211,29 @@ public class IOManager {
       lines.get("activityLines").add(new String[] {activityMatcher.group(1)});
     } else if (bindingMatcher.find()) {
       lines.get("bindingLines").add(tokenizeBinding(bindingMatcher));
-    } else if (enumMatcher.find()) {
-      lines.get("enumAttributeLines").add(tokenizeEnumAttribute(enumMatcher));
     } else if (floatMatcher.find()) {
       lines.get("floatAttributeLines").add(tokenizeNumericAttribute(floatMatcher));
     } else if (intMatcher.find()) {
       lines.get("intAttributeLines").add(tokenizeNumericAttribute(intMatcher));
+    } else if (enumMatcher.find()) { // After integer/float: its value pattern would also match their lines
+      lines.get("enumAttributeLines").add(tokenizeEnumAttribute(enumMatcher));
     } else if (binaryMatcher.find()) {
-      if (isConditionValid(binaryMatcher.group(4), patterns) && isConditionValid(binaryMatcher.group(5), patterns)) {
-        lines.get("binaryConstraintLines").add(tokenizeBinaryConstraint(binaryMatcher));
+      String[] fields = splitConditionFields(binaryMatcher.group(4), 2, line);
+      if (fields == null) {
+        // Message already printed
+      } else if (isConditionValid(fields[0], patterns) && isConditionValid(fields[1], patterns)) {
+        lines.get("binaryConstraintLines").add(tokenizeBinaryConstraint(binaryMatcher, fields));
       } else {
-        System.out.println("Error parsing condition: " + binaryMatcher.group(4) + " or " + binaryMatcher.group(5));
+        System.out.println("Error parsing condition: " + fields[0] + " or " + fields[1]);
       }
     } else if (unaryMatcher.find()) {
-      if (isConditionValid(unaryMatcher.group(3), patterns)) {
-        lines.get("unaryConstraintLines").add(tokenizeUnaryConstraint(unaryMatcher));
+      String[] fields = splitConditionFields(unaryMatcher.group(3), 1, line);
+      if (fields == null) {
+        // Message already printed
+      } else if (isConditionValid(fields[0], patterns)) {
+        lines.get("unaryConstraintLines").add(tokenizeUnaryConstraint(unaryMatcher, fields));
       } else {
-        System.out.println("Error parsing condition: " + unaryMatcher.group(3));
+        System.out.println("Error parsing condition: " + fields[0]);
       }
     } else {
       System.out.println("Error parsing line: " + line);
@@ -241,12 +254,39 @@ public class IOManager {
     return new String[] {matcher.group(1), matcher.group(3), matcher.group(4)};
   }
   
-  private String[] tokenizeUnaryConstraint(Matcher matcher) {
-    return new String[] {matcher.group(1), matcher.group(2), matcher.group(3)};
+  private String[] tokenizeUnaryConstraint(Matcher matcher, String[] fields) {
+    return new String[] {matcher.group(1), matcher.group(2), fields[0]};
   }
-  
-  private String[] tokenizeBinaryConstraint(Matcher matcher) {
-    return new String[] {matcher.group(1), matcher.group(2), matcher.group(3), matcher.group(4), matcher.group(5)};
+
+  private String[] tokenizeBinaryConstraint(Matcher matcher, String[] fields) {
+    return new String[] {matcher.group(1), matcher.group(2), matcher.group(3), fields[0], fields[1]};
+  }
+
+  /**
+   * Splits the part of a constraint line after "]" into condition fields. Fields are optional: a line may end
+   * after "]" or after any field, and an empty field means "no condition". So "Existence[A]", "Existence[A] | |"
+   * and "Existence[A] |A.x > 5 |" are all valid. Fields beyond the supported ones (activation, and target for
+   * binary templates) may only be empty, e.g. Declare's time condition slot.
+   * @param rest the text from the first '|' on, or null if the line ends after "]"
+   * @param count the number of supported condition fields
+   * @return the stripped condition fields (null where missing or empty), or null if the line is invalid
+   */
+  private String[] splitConditionFields(String rest, int count, String line) {
+    String[] fields = new String[count];
+    if (rest == null) return fields;
+
+    String[] parts = rest.split("\\|", -1); // parts[0] is the empty text before the first '|'
+    for (int i = 1; i < parts.length; i++) {
+      String field = parts[i].strip();
+      if (i <= count) {
+        fields[i - 1] = field.isEmpty() ? null : field;
+      } else if (!field.isEmpty()) {
+        System.out.println("Error parsing line: " + line + " (unsupported field '" + field
+          + "': only activation" + (count == 2 ? " and target conditions are" : " conditions are") + " supported)");
+        return null;
+      }
+    }
+    return fields;
   }
   
   
@@ -335,6 +375,17 @@ public class IOManager {
     }
   }
   
+  /**
+   * Writes the categorical lookup tables next to the problem files, so that results can be decoded.
+   */
+  public void exportCategoricalMapping(String mappingTable) {
+    try (FileWriter fileWriter = new FileWriter(pddlFolder + "categorical_mapping.tsv", StandardCharsets.UTF_8)) {
+      fileWriter.write(mappingTable);
+    } catch (IOException e) {
+      System.out.println("Error creating the categorical mapping file. \n" + e);
+    }
+  }
+
   public void exportDomainPDDL(String pddlContent) {
     try (FileWriter fileWriter = new FileWriter(pddlFolder + "domain.pddl")) {
       fileWriter.write(pddlContent);

@@ -3,6 +3,7 @@ import java.util.Map;
 import java.util.Set;
 
 import Automaton.VariableSubstitution;
+import translations.CategoricalVariables;
 import translations.IOManager;
 import translations.PDDLGenerator;
 import translations.PDDLGeneratorMixedModel;
@@ -63,6 +64,11 @@ public class Runner {
     Map<String, Integer> variableAssignments = ioManager.readVariableAssignments(variablesString);
     Set<VariableSubstitution> substitutions = ioManager.readVariablesSubstitutions(substitutionsString);
 
+    // Bind categorical values in the variable files to the codes of the model's lookup tables.
+    CategoricalVariables.Resolved resolved = CategoricalVariables.resolve(model, variableAssignments, substitutions);
+    variableAssignments = resolved.assignments();
+    substitutions = resolved.substitutions();
+
     System.out.println("Model: " + model);
 
     
@@ -112,7 +118,8 @@ public class Runner {
     
     //System.out.println(myMixedModel.declareModel.getActivities());
 
-    
+    // After the problems: the tables now also hold the log values that the model does not declare.
+    ioManager.exportCategoricalMapping(CategoricalVariables.mappingTable(model));
     ioManager.exportModel(model);
    
 

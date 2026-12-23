@@ -33,6 +33,7 @@ public class PDDLGenerator {
   private final Map<Pair<Activity, CostEnum>, Integer> costs;
   
   // NOTE Define action costs above ^^^
+  private final DeclareModel declareModel;
   private final HashMap<String, Activity> activities;
   private final ArrayList<DeclareConstraint> constraints;
   private ArrayList<Automaton> constraintAutomatons;
@@ -59,6 +60,7 @@ public class PDDLGenerator {
       this.costs = null;
     }
 
+    this.declareModel = model;
     this.activities = model.getActivities();
     this.constraints = model.getDeclareConstraints();
     this.constraintAutomatons = new ArrayList<>();
@@ -232,8 +234,7 @@ public class PDDLGenerator {
       activity = XConceptExtension.instance().extractName(cur.getXEvent());
       b.append("    (trace " + cur.getName() + " " + activity + " " + nextName + ")\n");
       for(Map.Entry<Attribute, String> singleAssignment : assignments.get(cur).entrySet()) {
-        String value = singleAssignment.getValue();
-        value = value.replaceAll("[a-zA-Z]", ""); // Remove chars, use as if numbers (in case of enum types)
+        String value = this.declareModel.toPddlValue(singleAssignment.getKey().getName(), singleAssignment.getValue());
 
         b.append("    (has_parameter " + activity + " " + singleAssignment.getKey().getName() + " " + cur.getName() + " " + nextName + ")\n");
         b.append("    (= (trace_parameter " + activity + " " + singleAssignment.getKey().getName() + " " + cur.getName() + " " + nextName + ") " + value + ")\n");

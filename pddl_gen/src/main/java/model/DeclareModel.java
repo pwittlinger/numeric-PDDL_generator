@@ -10,11 +10,12 @@ public class DeclareModel {
   private final ArrayList<DeclareConstraint> declareConstraints;
   private Map<Pair<Activity, CostEnum>, Integer> costs;
   public ArrayList<String> params;
-  
+  private final Map<String, Attribute> attributes;
+
   public DeclareModel(Map<String, ArrayList<String[]>> parsedLines) {
     this.activities = addActivities(parsedLines.get("activityLines")); // ok
     this.params = new ArrayList<>();
-    Map<String, Attribute> attributes = bindAttributes(parsedLines.get("bindingLines")); 
+    this.attributes = bindAttributes(parsedLines.get("bindingLines"));
     initializeAttributes(parsedLines.get("intAttributeLines"), parsedLines.get("floatAttributeLines"), parsedLines.get("enumAttributeLines"), attributes);
     this.declareConstraints = addConstraints(parsedLines.get("binaryConstraintLines"), parsedLines.get("unaryConstraintLines"));
   }
@@ -123,7 +124,8 @@ public class DeclareModel {
       for (String attributeName : extractList(line[0])) {
         Attribute attribute = attributesMap.get(attributeName);
         if (attribute != null && attribute.getType() == null) {
-          attribute.setEnumAttribute(extractList(line[1]));
+          String[] values = Arrays.stream(extractList(line[1])).filter(v -> !v.isEmpty()).toArray(String[]::new);
+          attribute.setEnumAttribute(values);
         } else {
           System.out.println("Attribute " + attributeName + " not found");
         }
@@ -136,7 +138,8 @@ public class DeclareModel {
    * @return Array of parsed list
    */
   private String[] extractList(String subString) {
-    return subString.replaceAll(" ", "").split(",");
+    // Trim each item instead of deleting all spaces: categorical values may contain spaces ("very high").
+    return Arrays.stream(subString.split(",")).map(String::strip).toArray(String[]::new);
   }
   
   /**
@@ -159,19 +162,24 @@ public class DeclareModel {
   
   private void addUnaryConstraints(ArrayList<DeclareConstraint> constraints, ArrayList<String[]> unaryConstraints) {
     for (String[] line : unaryConstraints) {
-      DeclareConstraint constraint = constructUnaryConstraint(line);
-      if (constraint != null && constraint.assignConditionsToAttributes(activities)) {
-        constraints.add(constraint);
-      }
+      addIfValid(constraints, constructUnaryConstraint(line));
     }
   }
-  
+
   private void addBinaryConstraints(ArrayList<DeclareConstraint> constraints, ArrayList<String[]> binaryConstraints) {
     for (String[] line : binaryConstraints) {
-      DeclareConstraint constraint = constructBinaryConstraint(line);
-      if (constraint != null && constraint.assignConditionsToAttributes(activities)) {
+      addIfValid(constraints, constructBinaryConstraint(line));
+    }
+  }
+
+  private void addIfValid(ArrayList<DeclareConstraint> constraints, DeclareConstraint constraint) {
+    if (constraint == null) return;
+    try {
+      if (constraint.assignConditionsToAttributes(activities)) {
         constraints.add(constraint);
       }
+    } catch (InvalidConditionException e) {
+      System.out.println("Skipping constraint " + constraint + ": " + e.getMessage());
     }
   }
   
@@ -179,10 +187,17 @@ public class DeclareModel {
     DeclareTemplate template = DeclareTemplate.getByTemplateName(constraintTokens[0]);
     String activity = constraintTokens[1];
     if (template != null && activities.get(activity) != null) {
-      String activationCondition = constraintTokens[2] == null? null : constraintTokens[2];
+      String activationCondition = blankToNull(constraintTokens[2]);
       return new DeclareConstraint(template, activity, activationCondition, null,null);
     }
     return null;
+  }
+
+  /**
+   * A missing or empty condition field means "no condition", which the constraint represents as null.
+   */
+  private static String blankToNull(String condition) {
+    return (condition == null || condition.isBlank()) ? null : condition;
   }
   
   private DeclareConstraint constructBinaryConstraint(String[] constraintTokens) {
@@ -199,14 +214,8 @@ public class DeclareModel {
       }
       
       if (activities.get(targetActivity) != null && activities.get(activationActivity) != null) {
-        String activationCondition = constraintTokens[3].isBlank()? null : constraintTokens[3];
-
-        String targetCondition = constraintTokens[4].isBlank()? null : constraintTokens[4];
-        /*
-        if (constraintTokens[4] == "") {
-          targetCondition = null;
-        }
-        */
+        String activationCondition = blankToNull(constraintTokens[3]);
+        String targetCondition = blankToNull(constraintTokens[4]);
         return new DeclareConstraint(template, activationActivity, activationCondition, targetActivity, targetCondition);
       }
     }
@@ -234,6 +243,34 @@ public class DeclareModel {
   
   public ArrayList<DeclareConstraint> getDeclareConstraints()  {
     return declareConstraints;
+  }
+
+  /**
+   * @return the typed attributes of the model, by name.
+   */
+  public Map<String, Attribute> getAttributes() {
+    Map<String, Attribute> typed = new LinkedHashMap<>();
+    attributes.forEach((name, attribute) -> {
+      if (attribute.getType() != null) typed.put(name, attribute);
+    });
+    return typed;
+  }
+
+  public Attribute getAttribute(String name) {
+    Attribute attribute = attributes.get(name);
+    return (attribute != null && attribute.getType() != null) ? attribute : null;
+  }
+
+  /**
+   * Converts an attribute value read from the event log into the number written to the PDDL problem.
+   * Categorical values are looked up in the attribute's table; anything else is used as a number.
+   */
+  public String toPddlValue(String attributeName, String rawValue) {
+    Attribute attribute = getAttribute(attributeName);
+    if (attribute != null && attribute.isCategorical()) {
+      return String.valueOf(attribute.encodeObserved(rawValue));
+    }
+    return rawValue.replaceAll("[a-zA-Z]", ""); // Remove chars, use as if numbers
   }
 
   // Costs

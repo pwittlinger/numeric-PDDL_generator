@@ -262,7 +262,7 @@ public class PDDLGeneratorMixedModel extends PDDLGenerator{
         if (!this.mixedModel.declareModel.params.contains(attName)) {
           continue;
         }
-        value = value.replaceAll("[a-zA-Z]", ""); // Remove chars, use as if numbers (in case of enum types)
+        value = this.mixedModel.declareModel.toPddlValue(attName, value);
 
         //b.append("    (has_parameter " + activity + " " + singleAssignment.getKey().getName() + " " + cur.getName() + " " + nextName + ")\n");
         //b.append("    (= (trace_parameter " + activity + " " + singleAssignment.getKey().getName() + " " + cur.getName() + " " + nextName + ") " + value + ")\n");

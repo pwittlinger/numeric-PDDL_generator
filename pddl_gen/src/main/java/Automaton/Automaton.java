@@ -98,8 +98,11 @@ public class Automaton {
         this.states.add(s3);
 
         // Opposite of target condition brings the automaton to another state.
-        List<Condition> oppositeConditions = this.getOppositeConditions(constraint.getTargetConditions());
-        this.transitions.add(new Transition(s2, s3, constraint.getTarget(), oppositeConditions));
+        // Without a target condition every target matches, so there is no opposite transition.
+        if (constraint.getTargetConditions() != null) {
+          List<Condition> oppositeConditions = this.getOppositeConditions(constraint.getTargetConditions());
+          this.transitions.add(new Transition(s2, s3, constraint.getTarget(), oppositeConditions));
+        }
 
         // All other activities of target brings the automaton to another state.
         this.ACTIVITY_NAMES.forEach(x -> {
